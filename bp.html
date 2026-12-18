@@ -1,0 +1,1223 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0f1420">
+    <meta name="description" content="血压记录：记录收缩压、舒张压与脉搏，查看趋势曲线与分级提示，数据仅保存在本机。">
+    <title>血压记录 · BP Log</title>
+    <link rel="icon" href="/favicon.png">
+    <style>
+        :root {
+            color-scheme: dark;
+            --bg: #080b10;
+            --panel: #101720;
+            --line: #1e2a38;
+            --text: #e8eef7;
+            --muted: #8a9bb0;
+            --dim: #5b6b80;
+            --accent: #4f8cff;
+            --accent-2: #8b5cf6;
+            --green: #4ade80;
+            --amber: #fbbf24;
+            --red: #f87171;
+            --blue: #60a5fa;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html,
+        body {
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            min-height: 100vh;
+            background:
+                radial-gradient(820px 460px at 12% -12%, rgba(79, 140, 255, .16), transparent 62%),
+                radial-gradient(720px 420px at 96% 0%, rgba(139, 92, 246, .14), transparent 58%),
+                var(--bg);
+            background-attachment: fixed;
+            color: var(--text);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+
+        .page {
+            max-width: 640px;
+            margin: 0 auto;
+            padding: 24px 18px 48px;
+        }
+
+        /* ---------- top ---------- */
+        .top {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+
+        .back {
+            flex: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 36px;
+            height: 36px;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            color: var(--muted);
+            font-size: 16px;
+            text-decoration: none;
+            transition: color .2s, border-color .2s, background .2s;
+        }
+
+        .back:hover {
+            color: var(--text);
+            border-color: #3b4d63;
+            background: rgba(255, 255, 255, .04);
+        }
+
+        .brand h1 {
+            margin: 0;
+            font-size: 19px;
+            font-weight: 700;
+            letter-spacing: .01em;
+        }
+
+        .brand p {
+            margin: 2px 0 0;
+            font-size: 10px;
+            color: var(--muted);
+            letter-spacing: .2em;
+        }
+
+        .local-chip {
+            margin-left: auto;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 10px;
+            border: 1px solid var(--line);
+            border-radius: 999px;
+            background: rgba(16, 23, 32, .7);
+            color: var(--muted);
+            font-size: 11px;
+            white-space: nowrap;
+        }
+
+        .local-chip i {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--green);
+            box-shadow: 0 0 8px var(--green);
+        }
+
+        /* ---------- cards ---------- */
+        .card {
+            padding: 18px;
+            margin-bottom: 14px;
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            background: linear-gradient(180deg, #121a25 0%, #0f1620 100%);
+        }
+
+        .card-head {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 14px;
+        }
+
+        .card-head h2 {
+            margin: 0;
+            font-size: 14px;
+            font-weight: 600;
+            letter-spacing: .02em;
+        }
+
+        .card-head .hint {
+            color: var(--dim);
+            font-size: 11px;
+        }
+
+        /* ---------- summary ---------- */
+        .cur-label {
+            color: var(--muted);
+            font-size: 12px;
+            letter-spacing: .08em;
+        }
+
+        .cur-value {
+            display: flex;
+            align-items: baseline;
+            gap: 8px;
+            margin-top: 6px;
+        }
+
+        .cur-value strong {
+            font-size: clamp(40px, 11vw, 50px);
+            font-weight: 800;
+            line-height: 1;
+            letter-spacing: -.02em;
+            background: linear-gradient(120deg, #8ab6ff, #b49bff);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+
+        .cur-value span {
+            color: var(--muted);
+            font-size: 14px;
+        }
+
+        .cur-meta {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+            margin-top: 10px;
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .badge {
+            padding: 3px 9px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .badge.ok {
+            color: var(--green);
+            background: rgba(74, 222, 128, .1);
+        }
+
+        .badge.warn {
+            color: var(--amber);
+            background: rgba(251, 191, 36, .1);
+        }
+
+        .badge.high {
+            color: var(--red);
+            background: rgba(248, 113, 113, .12);
+        }
+
+        .badge.low {
+            color: var(--blue);
+            background: rgba(96, 165, 250, .12);
+        }
+
+        .badge.flat {
+            color: var(--muted);
+            background: rgba(255, 255, 255, .05);
+        }
+
+        .facts {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-top: 18px;
+            padding-top: 16px;
+            border-top: 1px solid var(--line);
+        }
+
+        .fact span {
+            display: block;
+            margin-bottom: 5px;
+            color: var(--muted);
+            font-size: 11px;
+        }
+
+        .fact strong {
+            font-size: 15px;
+            font-weight: 600;
+        }
+
+        .fact strong em {
+            margin-left: 2px;
+            color: var(--muted);
+            font-size: 11px;
+            font-style: normal;
+            font-weight: 400;
+        }
+
+        /* ---------- form ---------- */
+        form {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .field {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .field.full {
+            grid-column: 1 / -1;
+        }
+
+        .field label {
+            color: var(--muted);
+            font-size: 11px;
+        }
+
+        .field input {
+            width: 100%;
+            padding: 11px 12px;
+            border: 1px solid var(--line);
+            border-radius: 11px;
+            background: #0b1119;
+            color: var(--text);
+            font-family: inherit;
+            font-size: 14px;
+            outline: none;
+            transition: border-color .2s, box-shadow .2s;
+        }
+
+        .field input:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(79, 140, 255, .14);
+        }
+
+        .field input::placeholder {
+            color: #4b5c70;
+        }
+
+        .input-unit {
+            position: relative;
+        }
+
+        .input-unit input {
+            padding-right: 56px;
+        }
+
+        .input-unit span {
+            position: absolute;
+            top: 50%;
+            right: 12px;
+            transform: translateY(-50%);
+            color: var(--muted);
+            font-size: 11px;
+            pointer-events: none;
+        }
+
+        .btn-primary {
+            grid-column: 1 / -1;
+            padding: 12px;
+            border: none;
+            border-radius: 11px;
+            background: linear-gradient(120deg, var(--accent), var(--accent-2));
+            color: #fff;
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: filter .2s, transform .12s;
+        }
+
+        .btn-primary:hover {
+            filter: brightness(1.08);
+        }
+
+        .btn-primary:active {
+            transform: translateY(1px);
+        }
+
+        /* ---------- chart ---------- */
+        .range {
+            display: flex;
+            gap: 2px;
+            padding: 3px;
+            border: 1px solid var(--line);
+            border-radius: 999px;
+            background: rgba(255, 255, 255, .03);
+        }
+
+        .range button {
+            padding: 5px 10px;
+            border: none;
+            border-radius: 999px;
+            background: transparent;
+            color: var(--muted);
+            font-family: inherit;
+            font-size: 11px;
+            cursor: pointer;
+            transition: background .2s, color .2s;
+        }
+
+        .range button:hover {
+            color: var(--text);
+        }
+
+        .range button.active {
+            background: rgba(79, 140, 255, .18);
+            color: #cfe0ff;
+        }
+
+        .legend {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 12px;
+            margin: -4px 0 8px;
+        }
+
+        .lg {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 0;
+            border: none;
+            background: transparent;
+            color: var(--muted);
+            font-family: inherit;
+            font-size: 11px;
+        }
+
+        .lg i {
+            width: 14px;
+            height: 3px;
+            border-radius: 2px;
+            background: currentColor;
+        }
+
+        .lg.sys {
+            color: #7fb0ff;
+        }
+
+        .lg.dia {
+            color: #b49bff;
+        }
+
+        .lg.pulse {
+            color: var(--green);
+            cursor: pointer;
+            transition: opacity .2s;
+        }
+
+        .lg.pulse.off {
+            opacity: .35;
+        }
+
+        .chart-box {
+            position: relative;
+        }
+
+        #chart {
+            display: block;
+            width: 100%;
+            height: auto;
+            overflow: visible;
+        }
+
+        #chart text {
+            fill: #5b6b80;
+            font-family: inherit;
+            font-size: 10px;
+        }
+
+        #chart .series-line {
+            fill: none;
+            stroke-width: 2.2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            stroke-dasharray: 1;
+            stroke-dashoffset: 1;
+            animation: draw 1.1s ease forwards;
+        }
+
+        #chart .pulse-line {
+            fill: none;
+            stroke-width: 1.6;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            stroke-dasharray: 4 4;
+        }
+
+        #chart .hit {
+            fill: transparent;
+            cursor: pointer;
+        }
+
+        @keyframes draw {
+            to {
+                stroke-dashoffset: 0;
+            }
+        }
+
+        .chart-note {
+            margin: 10px 0 0;
+            color: var(--dim);
+            font-size: 10px;
+            line-height: 1.7;
+        }
+
+        .tip {
+            position: absolute;
+            z-index: 3;
+            padding: 7px 10px;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            background: #1b2636;
+            box-shadow: 0 8px 22px rgba(0, 0, 0, .4);
+            color: var(--text);
+            font-size: 11px;
+            white-space: nowrap;
+            pointer-events: none;
+            opacity: 0;
+            transform: translate(-50%, -130%);
+            transition: opacity .15s;
+        }
+
+        .tip.show {
+            opacity: 1;
+        }
+
+        .tip strong {
+            display: block;
+            font-size: 13px;
+        }
+
+        .tip span {
+            color: var(--muted);
+            font-size: 10px;
+        }
+
+        /* ---------- list ---------- */
+        .list-count {
+            color: var(--muted);
+            font-size: 11px;
+        }
+
+        .list {
+            margin: 0;
+            padding: 0;
+            list-style: none;
+        }
+
+        .row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 4px;
+            border-bottom: 1px solid rgba(255, 255, 255, .05);
+            cursor: pointer;
+            transition: background .15s;
+        }
+
+        .row:last-child {
+            border-bottom: none;
+        }
+
+        .row:hover {
+            background: rgba(255, 255, 255, .025);
+        }
+
+        .row-date {
+            flex: none;
+            width: 86px;
+        }
+
+        .row-date strong {
+            display: block;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .row-date span {
+            color: var(--muted);
+            font-size: 10px;
+        }
+
+        .row-main {
+            display: flex;
+            flex: 1;
+            flex-direction: column;
+            gap: 3px;
+            min-width: 0;
+        }
+
+        .row-bp {
+            font-size: 16px;
+            font-weight: 700;
+        }
+
+        .row-bp em {
+            margin-left: 3px;
+            color: var(--muted);
+            font-size: 10px;
+            font-style: normal;
+            font-weight: 500;
+        }
+
+        .row-sub {
+            overflow: hidden;
+            color: var(--muted);
+            font-size: 11px;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+        }
+
+        .row-badge {
+            flex: none;
+        }
+
+        .del {
+            flex: none;
+            width: 28px;
+            height: 28px;
+            border: 1px solid transparent;
+            border-radius: 8px;
+            background: transparent;
+            color: var(--dim);
+            font-family: inherit;
+            font-size: 16px;
+            line-height: 1;
+            cursor: pointer;
+            transition: color .15s, border-color .15s, background .15s;
+        }
+
+        .del:hover {
+            color: var(--red);
+            border-color: rgba(248, 113, 113, .3);
+            background: rgba(248, 113, 113, .08);
+        }
+
+        /* ---------- misc ---------- */
+        .empty {
+            padding: 26px 0;
+            color: var(--muted);
+            font-size: 12px;
+            text-align: center;
+        }
+
+        .foot {
+            margin-top: 18px;
+            color: #4b5c70;
+            font-size: 11px;
+            line-height: 1.8;
+            text-align: center;
+        }
+
+        .foot a {
+            color: #7f93ab;
+            text-decoration: none;
+        }
+
+        .foot a:hover {
+            color: var(--accent);
+        }
+
+        .toast {
+            position: fixed;
+            left: 50%;
+            bottom: 28px;
+            z-index: 20;
+            padding: 9px 16px;
+            border: 1px solid var(--line);
+            border-radius: 999px;
+            background: rgba(20, 28, 40, .96);
+            color: var(--text);
+            font-size: 12px;
+            white-space: nowrap;
+            pointer-events: none;
+            opacity: 0;
+            transform: translate(-50%, 12px);
+            transition: opacity .2s, transform .2s;
+        }
+
+        .toast.show {
+            opacity: 1;
+            transform: translate(-50%, 0);
+        }
+
+        @media (max-width: 520px) {
+            .page {
+                padding: 18px 14px 40px;
+            }
+
+            .brand p {
+                display: none;
+            }
+
+            .card {
+                padding: 15px;
+            }
+
+            .row-date {
+                width: 74px;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            #chart .series-line {
+                animation: none;
+                stroke-dashoffset: 0;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="page">
+        <header class="top">
+            <a class="back" href="./index.html" aria-label="返回首页">←</a>
+            <div class="brand">
+                <h1>血压记录</h1>
+                <p>BLOOD PRESSURE LOG</p>
+            </div>
+            <span class="local-chip"><i></i>仅存本机</span>
+        </header>
+
+        <section class="card summary">
+            <span class="cur-label">最近血压</span>
+            <div class="cur-value"><strong id="curBp">--/--</strong><span>mmHg</span></div>
+            <div class="cur-meta">
+                <span id="curDate">尚无记录</span>
+                <span id="curBadge" class="badge flat">等待第一条记录</span>
+            </div>
+
+            <div class="facts">
+                <div class="fact">
+                    <span>近 7 天平均</span>
+                    <strong id="factAvg">—</strong>
+                </div>
+                <div class="fact">
+                    <span>较上次（高 / 低压）</span>
+                    <strong id="factDelta">—</strong>
+                </div>
+                <div class="fact">
+                    <span>记录条数</span>
+                    <strong id="factCount">0</strong>
+                </div>
+            </div>
+        </section>
+
+        <section class="card">
+            <div class="card-head">
+                <h2>添加记录</h2>
+                <span class="hint">同一时刻再次保存会覆盖原记录</span>
+            </div>
+            <form id="form">
+                <div class="field full">
+                    <label for="dt">测量时间</label>
+                    <input id="dt" type="datetime-local" required>
+                </div>
+                <div class="field">
+                    <label for="sys">收缩压（高压）</label>
+                    <div class="input-unit">
+                        <input id="sys" type="number" step="1" min="60" max="260" inputmode="numeric"
+                            placeholder="120" required>
+                        <span>mmHg</span>
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="dia">舒张压（低压）</label>
+                    <div class="input-unit">
+                        <input id="dia" type="number" step="1" min="30" max="160" inputmode="numeric"
+                            placeholder="80" required>
+                        <span>mmHg</span>
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="pulse">脉搏（可选）</label>
+                    <div class="input-unit">
+                        <input id="pulse" type="number" step="1" min="30" max="220" inputmode="numeric"
+                            placeholder="72">
+                        <span>次/分</span>
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="note">备注（可选）</label>
+                    <input id="note" type="text" maxlength="30" placeholder="如：晨起、服药后">
+                </div>
+                <button class="btn-primary" type="submit">保存记录</button>
+            </form>
+        </section>
+
+        <section class="card">
+            <div class="card-head">
+                <h2>趋势</h2>
+                <div class="range" id="range">
+                    <button type="button" data-range="7">7 天</button>
+                    <button type="button" data-range="30">30 天</button>
+                    <button type="button" data-range="90">90 天</button>
+                    <button type="button" data-range="all" class="active">全部</button>
+                </div>
+            </div>
+            <div class="legend">
+                <span class="lg sys"><i></i>收缩压</span>
+                <span class="lg dia"><i></i>舒张压</span>
+                <button type="button" class="lg pulse" id="pulseToggle" aria-pressed="true"><i></i>脉搏</button>
+            </div>
+            <div class="chart-box" id="chartBox">
+                <svg id="chart" viewBox="0 0 720 250" role="img" aria-label="血压趋势折线图"></svg>
+                <div class="tip" id="tip"></div>
+            </div>
+            <p class="empty" id="chartEmpty" hidden>还没有数据，添加第一条记录后显示趋势</p>
+            <p class="chart-note">虚线为 140 / 90 mmHg 参考线；分级提示仅供健康参考，不能替代医生诊断。</p>
+        </section>
+
+        <section class="card">
+            <div class="card-head">
+                <h2>历史记录</h2>
+                <span class="list-count" id="listCount">0 条</span>
+            </div>
+            <ul class="list" id="list"></ul>
+            <p class="empty" id="listEmpty">还没有记录，从上方添加第一条吧</p>
+        </section>
+
+        <p class="foot">
+            数据保存在当前浏览器，清理浏览器数据会丢失记录。<br>
+            <a href="./index.html">← 返回首页</a>
+        </p>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script>
+        (function () {
+            'use strict'
+
+            const RECORDS_KEY = 'bp.records'
+
+            const $ = (id) => document.getElementById(id)
+            const form = $('form')
+            const dtInput = $('dt')
+            const sysInput = $('sys')
+            const diaInput = $('dia')
+            const pulseInput = $('pulse')
+            const noteInput = $('note')
+            const chartSvg = $('chart')
+            const chartBox = $('chartBox')
+            const chartEmpty = $('chartEmpty')
+            const tip = $('tip')
+            const listEl = $('list')
+            const listEmpty = $('listEmpty')
+            const listCount = $('listCount')
+            const toastEl = $('toast')
+            const pulseToggle = $('pulseToggle')
+
+            const SERIES = [
+                { key: 'sys', label: '收缩压', unit: 'mmHg', color: '#4f8cff' },
+                { key: 'dia', label: '舒张压', unit: 'mmHg', color: '#8b5cf6' },
+                { key: 'pulse', label: '脉搏', unit: '次/分', color: '#4ade80', dashed: true }
+            ]
+            const REF_LINES = [140, 90]
+
+            const esc = (str) => String(str).replace(/[&<>"]/g, (c) => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'
+            }[c]))
+            const pad2 = (n) => String(n).padStart(2, '0')
+            const dateStr = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+            const nowStr = () => {
+                const d = new Date()
+                return `${dateStr(d)}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+            }
+            const daysAgoStr = (n) => {
+                const d = new Date()
+                d.setDate(d.getDate() - n)
+                return dateStr(d)
+            }
+            const parseTs = (ts) => {
+                const [datePart, timePart] = ts.split('T')
+                const [y, m, d] = datePart.split('-').map(Number)
+                const [hh, mm] = (timePart || '00:00').split(':').map(Number)
+                return new Date(y, m - 1, d, hh || 0, mm || 0)
+            }
+            const fmtDate = (ts) => {
+                const [, m, d] = ts.slice(0, 10).split('-').map(Number)
+                return `${m}月${d}日`
+            }
+            const timeOf = (ts) => ts.slice(11, 16)
+            const weekday = (ts) => ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][parseTs(ts).getDay()]
+            const signed = (n) => `${n > 0 ? '+' : ''}${n}`
+
+            let records = loadRecords()
+            let activeRange = 'all'
+            let showPulse = true
+            let toastTimer = null
+
+            function loadRecords() {
+                try {
+                    const raw = localStorage.getItem(RECORDS_KEY)
+                    const arr = raw ? JSON.parse(raw) : []
+                    if (!Array.isArray(arr)) return []
+                    return arr
+                        .filter((r) => r && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(r.ts)
+                            && typeof r.sys === 'number' && isFinite(r.sys)
+                            && typeof r.dia === 'number' && isFinite(r.dia))
+                        .map((r) => ({
+                            ts: r.ts,
+                            sys: Math.round(r.sys),
+                            dia: Math.round(r.dia),
+                            pulse: typeof r.pulse === 'number' && isFinite(r.pulse) ? Math.round(r.pulse) : null,
+                            note: typeof r.note === 'string' ? r.note : ''
+                        }))
+                } catch (err) {
+                    return []
+                }
+            }
+
+            function persist() {
+                try {
+                    localStorage.setItem(RECORDS_KEY, JSON.stringify(records))
+                } catch (err) {
+                    toast('保存失败：浏览器存储不可用')
+                }
+            }
+
+            function toast(msg) {
+                toastEl.textContent = msg
+                toastEl.classList.add('show')
+                clearTimeout(toastTimer)
+                toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1800)
+            }
+
+            function classify(sys, dia) {
+                if (sys < 90 || dia < 60) return { text: '偏低', cls: 'low' }
+                if (sys >= 140 || dia >= 90) return { text: '偏高', cls: 'high' }
+                if (sys >= 120 || dia >= 80) return { text: '正常高值', cls: 'warn' }
+                return { text: '正常', cls: 'ok' }
+            }
+
+            function render() {
+                records.sort((a, b) => a.ts.localeCompare(b.ts))
+                renderSummary()
+                renderChart()
+                renderList()
+            }
+
+            /* ---------- summary ---------- */
+            function renderSummary() {
+                const count = records.length
+                const cur = records[count - 1]
+
+                $('curBp').textContent = cur ? `${cur.sys}/${cur.dia}` : '--/--'
+                $('curDate').textContent = cur
+                    ? `${fmtDate(cur.ts)} ${weekday(cur.ts)} ${timeOf(cur.ts)}${cur.pulse ? ` · 脉搏 ${cur.pulse} 次/分` : ''}`
+                    : '尚无记录'
+
+                const badgeEl = $('curBadge')
+                if (cur) {
+                    const c = classify(cur.sys, cur.dia)
+                    badgeEl.textContent = c.text
+                    badgeEl.className = `badge ${c.cls}`
+                } else {
+                    badgeEl.textContent = '等待第一条记录'
+                    badgeEl.className = 'badge flat'
+                }
+
+                const cutoff = daysAgoStr(6)
+                const week = records.filter((r) => r.ts.slice(0, 10) >= cutoff)
+                if (week.length) {
+                    const avgSys = Math.round(week.reduce((s, r) => s + r.sys, 0) / week.length)
+                    const avgDia = Math.round(week.reduce((s, r) => s + r.dia, 0) / week.length)
+                    $('factAvg').innerHTML = `${avgSys}/${avgDia}<em>mmHg</em>`
+                } else {
+                    $('factAvg').textContent = '—'
+                }
+
+                if (count >= 2) {
+                    const prev = records[count - 2]
+                    $('factDelta').innerHTML = `${signed(cur.sys - prev.sys)} / ${signed(cur.dia - prev.dia)}<em>mmHg</em>`
+                } else {
+                    $('factDelta').textContent = '—'
+                }
+
+                $('factCount').textContent = count
+            }
+
+            /* ---------- chart ---------- */
+            function renderChart() {
+                let data = records
+                if (activeRange !== 'all') {
+                    const cutoff = daysAgoStr(Number(activeRange) - 1)
+                    data = records.filter((r) => r.ts.slice(0, 10) >= cutoff)
+                }
+
+                if (!data.length) {
+                    chartSvg.innerHTML = ''
+                    chartBox.hidden = true
+                    chartEmpty.hidden = false
+                    chartEmpty.textContent = records.length
+                        ? '该时间范围内没有记录，可切换到「全部」查看'
+                        : '还没有数据，添加第一条记录后显示趋势'
+                    return
+                }
+
+                chartBox.hidden = false
+                chartEmpty.hidden = true
+
+                const W = 720
+                const H = 250
+                const PL = 40
+                const PR = 16
+                const PT = 16
+                const PB = 30
+
+                const series = SERIES.filter((s) => s.key !== 'pulse' || showPulse)
+                const values = []
+                series.forEach((s) => {
+                    data.forEach((r) => {
+                        if (typeof r[s.key] === 'number') values.push(r[s.key])
+                    })
+                })
+                values.push(...REF_LINES)
+
+                const min = Math.min(...values)
+                const max = Math.max(...values)
+                const pad = Math.max(6, (max - min) * 0.12)
+                const lo = min - pad
+                const hi = max + pad
+                const spread = hi - lo
+
+                const t0 = parseTs(data[0].ts).getTime()
+                const t1 = parseTs(data[data.length - 1].ts).getTime()
+                const span = t1 - t0
+
+                const xOf = (ts) => span === 0
+                    ? PL + (W - PL - PR) / 2
+                    : PL + ((parseTs(ts).getTime() - t0) / span) * (W - PL - PR)
+                const yOf = (v) => PT + (1 - (v - lo) / spread) * (H - PT - PB)
+
+                const parts = []
+
+                parts.push(`<defs>
+                    <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0" stop-color="rgba(79,140,255,.18)"></stop>
+                        <stop offset="1" stop-color="rgba(79,140,255,0)"></stop>
+                    </linearGradient>
+                </defs>`)
+
+                for (let i = 0; i < 4; i++) {
+                    const v = lo + (spread * i) / 3
+                    const y = yOf(v)
+                    parts.push(`<line x1="${PL}" y1="${y.toFixed(1)}" x2="${W - PR}" y2="${y.toFixed(1)}" stroke="rgba(255,255,255,.06)" stroke-dasharray="3 5"></line>`)
+                    parts.push(`<text x="${PL - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end">${Math.round(v)}</text>`)
+                }
+
+                const ticks = span === 0 ? [t0] : [t0, t0 + span / 2, t1]
+                ticks.forEach((t, i) => {
+                    const x = span === 0
+                        ? PL + (W - PL - PR) / 2
+                        : PL + ((t - t0) / span) * (W - PL - PR)
+                    const anchor = span === 0 ? 'middle' : i === 0 ? 'start' : i === ticks.length - 1 ? 'end' : 'middle'
+                    const dt = new Date(t)
+                    parts.push(`<text x="${x.toFixed(1)}" y="${H - 8}" text-anchor="${anchor}">${dt.getMonth() + 1}/${dt.getDate()}</text>`)
+                })
+
+                REF_LINES.forEach((v) => {
+                    if (v < lo || v > hi) return
+                    const y = yOf(v).toFixed(1)
+                    parts.push(`<line x1="${PL}" y1="${y}" x2="${W - PR}" y2="${y}" stroke="rgba(251,191,36,.3)" stroke-width="1.2" stroke-dasharray="5 5"></line>`)
+                    parts.push(`<text x="${W - PR}" y="${(Number(y) - 5).toFixed(1)}" text-anchor="end" style="fill:rgba(251,191,36,.7)">${v}</text>`)
+                })
+
+                series.forEach((s) => {
+                    const pts = data.filter((r) => typeof r[s.key] === 'number')
+                    if (!pts.length) return
+
+                    if (s.key === 'sys' && pts.length > 1) {
+                        const base = (H - PB).toFixed(1)
+                        const linePts = pts.map((r) => `${xOf(r.ts).toFixed(1)} ${yOf(r.sys).toFixed(1)}`)
+                        parts.push(`<path d="M ${xOf(pts[0].ts).toFixed(1)} ${base} L ${linePts.join(' L ')} L ${xOf(pts[pts.length - 1].ts).toFixed(1)} ${base} Z" fill="url(#areaGrad)"></path>`)
+                    }
+
+                    if (pts.length > 1) {
+                        const linePts = pts.map((r) => `${xOf(r.ts).toFixed(1)} ${yOf(r[s.key]).toFixed(1)}`)
+                        if (s.dashed) {
+                            parts.push(`<path class="pulse-line" stroke="${s.color}" d="M ${linePts.join(' L ')}"></path>`)
+                        } else {
+                            parts.push(`<path class="series-line" pathLength="1" stroke="${s.color}" d="M ${linePts.join(' L ')}"></path>`)
+                        }
+                    }
+
+                    pts.forEach((r) => {
+                        const x = xOf(r.ts).toFixed(1)
+                        const y = yOf(r[s.key]).toFixed(1)
+                        parts.push(`<circle cx="${x}" cy="${y}" r="3" fill="#0b1119" stroke="${s.color}" stroke-width="1.8"></circle>`)
+                        parts.push(`<circle class="hit" cx="${x}" cy="${y}" r="11" data-ts="${r.ts}" data-val="${r[s.key]}" data-label="${s.label}" data-unit="${s.unit}"></circle>`)
+                    })
+                })
+
+                chartSvg.innerHTML = parts.join('')
+                bindChartHover()
+            }
+
+            function bindChartHover() {
+                chartSvg.querySelectorAll('.hit').forEach((el) => {
+                    el.addEventListener('pointerenter', () => {
+                        const k = chartSvg.getBoundingClientRect().width / 720
+                        const cx = Number(el.getAttribute('cx'))
+                        const cy = Number(el.getAttribute('cy'))
+                        const ts = el.dataset.ts
+                        tip.innerHTML = `<strong>${esc(el.dataset.val)} ${esc(el.dataset.unit)}</strong><span>${esc(el.dataset.label)} · ${esc(fmtDate(ts))} ${esc(timeOf(ts))}</span>`
+                        tip.style.left = (cx * k) + 'px'
+                        tip.style.top = (cy * k) + 'px'
+                        tip.classList.add('show')
+                    })
+                    el.addEventListener('pointerleave', () => tip.classList.remove('show'))
+                    el.addEventListener('pointerdown', () => tip.classList.remove('show'))
+                })
+            }
+
+            /* ---------- list ---------- */
+            function renderList() {
+                listCount.textContent = `${records.length} 条`
+
+                if (!records.length) {
+                    listEl.innerHTML = ''
+                    listEl.hidden = true
+                    listEmpty.hidden = false
+                    return
+                }
+                listEl.hidden = false
+                listEmpty.hidden = true
+
+                const html = records.map((r) => {
+                    const c = classify(r.sys, r.dia)
+                    const sub = [
+                        r.pulse ? `脉搏 ${r.pulse} 次/分` : '',
+                        r.note || ''
+                    ].filter(Boolean).join(' · ')
+                    return `<li class="row" data-ts="${r.ts}" title="点击编辑这条记录">
+                        <div class="row-date"><strong>${fmtDate(r.ts)}</strong><span>${weekday(r.ts)} ${timeOf(r.ts)}</span></div>
+                        <div class="row-main">
+                            <span class="row-bp">${r.sys} / ${r.dia}<em>mmHg</em></span>
+                            ${sub ? `<span class="row-sub">${esc(sub)}</span>` : ''}
+                        </div>
+                        <span class="row-badge badge ${c.cls}">${c.text}</span>
+                        <button class="del" type="button" data-ts="${r.ts}" aria-label="删除 ${esc(fmtDate(r.ts))} ${esc(timeOf(r.ts))} 的记录">×</button>
+                    </li>`
+                }).reverse().join('')
+
+                listEl.innerHTML = html
+            }
+
+            /* ---------- events ---------- */
+            form.addEventListener('submit', (evt) => {
+                evt.preventDefault()
+
+                const ts = dtInput.value
+                const sys = parseInt(sysInput.value, 10)
+                const dia = parseInt(diaInput.value, 10)
+                const pulseRaw = pulseInput.value.trim()
+                const pulse = pulseRaw ? parseInt(pulseRaw, 10) : null
+                const note = noteInput.value.trim().slice(0, 30)
+
+                if (!ts) {
+                    toast('请选择测量时间')
+                    dtInput.focus()
+                    return
+                }
+                if (!isFinite(sys) || sys < 60 || sys > 260) {
+                    toast('收缩压需在 60–260 mmHg 之间')
+                    sysInput.focus()
+                    return
+                }
+                if (!isFinite(dia) || dia < 30 || dia > 160) {
+                    toast('舒张压需在 30–160 mmHg 之间')
+                    diaInput.focus()
+                    return
+                }
+                if (sys <= dia) {
+                    toast('收缩压应大于舒张压，请检查输入')
+                    sysInput.focus()
+                    return
+                }
+                if (pulse !== null && (!isFinite(pulse) || pulse < 30 || pulse > 220)) {
+                    toast('脉搏需在 30–220 次/分之间')
+                    pulseInput.focus()
+                    return
+                }
+
+                const record = { ts, sys, dia, pulse, note }
+                const existing = records.find((r) => r.ts === ts)
+
+                if (existing) {
+                    Object.assign(existing, record)
+                } else {
+                    records.push(record)
+                }
+
+                persist()
+                render()
+                toast(existing ? `已更新 ${fmtDate(ts)} ${timeOf(ts)} 的记录` : `已保存 ${fmtDate(ts)} ${timeOf(ts)} 的记录`)
+
+                sysInput.value = ''
+                diaInput.value = ''
+                pulseInput.value = ''
+                noteInput.value = ''
+                dtInput.value = nowStr()
+            })
+
+            $('range').addEventListener('click', (evt) => {
+                const btn = evt.target.closest('button[data-range]')
+                if (!btn) return
+                activeRange = btn.dataset.range
+                $('range').querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === btn))
+                renderChart()
+            })
+
+            pulseToggle.addEventListener('click', () => {
+                showPulse = !showPulse
+                pulseToggle.classList.toggle('off', !showPulse)
+                pulseToggle.setAttribute('aria-pressed', String(showPulse))
+                renderChart()
+            })
+
+            listEl.addEventListener('click', (evt) => {
+                const delBtn = evt.target.closest('.del')
+                if (delBtn) {
+                    const ts = delBtn.dataset.ts
+                    const record = records.find((r) => r.ts === ts)
+                    if (!record) return
+                    if (window.confirm(`删除 ${fmtDate(ts)} ${timeOf(ts)} 的记录（${record.sys}/${record.dia} mmHg）？`)) {
+                        records = records.filter((r) => r.ts !== ts)
+                        persist()
+                        render()
+                        toast('已删除')
+                    }
+                    return
+                }
+
+                const row = evt.target.closest('.row')
+                if (!row) return
+                const record = records.find((r) => r.ts === row.dataset.ts)
+                if (!record) return
+
+                dtInput.value = record.ts
+                sysInput.value = record.sys
+                diaInput.value = record.dia
+                pulseInput.value = record.pulse == null ? '' : record.pulse
+                noteInput.value = record.note
+                form.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                sysInput.focus()
+                sysInput.select()
+            })
+
+            window.addEventListener('resize', () => tip.classList.remove('show'))
+
+            dtInput.value = nowStr()
+            render()
+        })()
+    </script>
+</body>
+
+</html>
